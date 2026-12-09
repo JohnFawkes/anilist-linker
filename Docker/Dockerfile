@@ -1,21 +1,26 @@
+# Build supercronic from source with the latest Go 1.27 patch release.
+# Prebuilt supercronic releases bundle whatever Go version they were built
+# with, so Go stdlib CVEs stay open until upstream cuts a new release.
+# Building here picks up Go security fixes on every image rebuild.
+# Supercronic releases: https://github.com/aptible/supercronic/releases
+FROM golang:1.27-bookworm AS supercronic-builder
+
+ARG SUPERCRONIC_VERSION=v0.2.52
+# Use the Go in this image even if go.mod asks for a newer toolchain.
+ENV CGO_ENABLED=0 GOTOOLCHAIN=local
+
+RUN go install -trimpath "github.com/aptible/supercronic@${SUPERCRONIC_VERSION}"
+
 # Use a slim Python base image for smaller size
 FROM python:3.15-slim-bookworm
 
 # Set the working directory inside the container
 WORKDIR /app
 
-# Latest releases available at https://github.com/aptible/supercronic/releases
-ENV SUPERCRONIC_URL=https://github.com/aptible/supercronic/releases/download/v0.2.52/supercronic-linux-amd64 \
-    SUPERCRONIC_SHA1SUM=ceb24d8f00dd413eae87e7ff0b3b10d065acbf98 \
-    SUPERCRONIC=supercronic-linux-amd64
+RUN apt-get update && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
 
-RUN apt-get update && apt-get upgrade -y --no-install-recommends && apt-get install -y --no-install-recommends curl \
-    && rm -rf /var/lib/apt/lists/* \
-    && curl -fsSLO "$SUPERCRONIC_URL" \
-    && echo "${SUPERCRONIC_SHA1SUM}  ${SUPERCRONIC}" | sha1sum -c - \
-    && chmod +x "$SUPERCRONIC" \
-    && mv "$SUPERCRONIC" "/usr/local/bin/${SUPERCRONIC}" \
-    && ln -s "/usr/local/bin/${SUPERCRONIC}" /usr/local/bin/supercronic
+COPY --from=supercronic-builder /go/bin/supercronic /usr/local/bin/supercronic
 
 # Copy the requirements file and install Python dependencies
 # Using --no-cache-dir to prevent pip from storing downloaded packages, reducing image size.
