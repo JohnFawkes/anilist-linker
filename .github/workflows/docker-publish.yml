@@ -19,6 +19,11 @@ on:
       - 'requirements.txt'
       - '.trivyignore'
 
+  # Weekly rebuild so the image picks up new Go (supercronic), Python and
+  # Debian security patches even when nothing in the repo has changed.
+  schedule:
+    - cron: '17 5 * * 1'  # Mondays 05:17 UTC
+
 env:
   REGISTRY: ghcr.io
 
@@ -96,6 +101,9 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
+          # Scheduled rebuilds skip the layer cache so apt upgrades and the
+          # supercronic build rerun against the latest base images.
+          no-cache: ${{ github.event_name == 'schedule' }}
 
       - name: Install Trivy
         run: |
@@ -135,4 +143,7 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
+          # Must match the scan build above, or the pushed image could come
+          # from older cached layers than the one Trivy scanned.
+          no-cache: ${{ github.event_name == 'schedule' }}
           cache-to: type=gha,mode=max
